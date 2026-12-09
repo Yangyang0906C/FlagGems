@@ -56,6 +56,20 @@ def sub_func_scalar_tensor(x, y, alpha):
     return x - y * alpha
 
 
+_ALPHA_MUST_NOT_BE_FLOAT = (
+    "For integral input tensors, argument alpha must not be a floating point number."
+)
+
+
+def _check_alpha(alpha, integral: bool):
+    """ATen rejects a floating alpha for integral inputs; mirror that instead of
+    silently truncating alpha inside the kernel."""
+    if not integral:
+        return
+    if isinstance(alpha, float) and float(alpha) != int(alpha):
+        raise RuntimeError(_ALPHA_MUST_NOT_BE_FLOAT)
+
+
 def sub(A, B, *, alpha=1):
     logger.debug("GEMS_KUNLUNXIN SUB")
     A_is_complex = (isinstance(A, torch.Tensor) and A.is_complex()) or isinstance(
@@ -103,10 +117,13 @@ def sub(A, B, *, alpha=1):
     elif isinstance(A, torch.Tensor) and isinstance(B, torch.Tensor):
         if B.device != A.device:
             B = B.to(A.device)
+        _check_alpha(alpha, not A.dtype.is_floating_point and not A.dtype.is_complex)
         return sub_func(A, B, alpha)
     elif isinstance(A, torch.Tensor):
+        _check_alpha(alpha, not A.dtype.is_floating_point and not A.dtype.is_complex)
         return sub_func_tensor_scalar(A, B, alpha)
     elif isinstance(B, torch.Tensor):
+        _check_alpha(alpha, not B.dtype.is_floating_point and not B.dtype.is_complex)
         return sub_func_scalar_tensor(A, B, alpha)
     else:
         return torch.tensor(A - B * alpha)
@@ -114,6 +131,7 @@ def sub(A, B, *, alpha=1):
 
 def sub_(A, B, *, alpha=1):
     logger.debug("GEMS_KUNLUNXIN SUB_")
+    _check_alpha(alpha, not A.dtype.is_floating_point and not A.dtype.is_complex)
     if isinstance(B, torch.Tensor):
         return sub_func(A, B, alpha, out0=A)
     else:
