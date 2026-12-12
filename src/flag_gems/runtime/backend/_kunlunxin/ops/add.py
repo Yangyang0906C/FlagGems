@@ -20,10 +20,12 @@ import triton.language as tl
 from _kunlunxin.utils.bf16_fast_store import bf16_fast_store
 
 from flag_gems.ops.add import _add_backward_impl
+from flag_gems.utils.arithmetic_contracts import (
+    normalize_binary_devices,
+    validate_alpha,
+)
 
 from ..utils.pointwise_dynamic import pointwise_dynamic
-
-from flag_gems.utils.arithmetic_contracts import normalize_binary_devices, validate_alpha
 
 logger = logging.getLogger(__name__)
 
@@ -274,10 +276,20 @@ def _add_backward_scaled(grad_output, alpha):
     max_block = _ADD_BWD_MAX_BLOCK.get(dtype, 65536)
     block = max_block if n >= max_block else max(1024, triton.next_power_of_2(n))
     grid = ((n + block - 1) // block,)
-    # bf16 stores use the fast hardware-rounded lowering; its only numeric
-    # difference from the default path is the RNE tie bias (mantissa bit 16
-    # vs bit 0), which stays inside the test tolerance.
-    with bf16_fast_store(dtype):
+    # Use the ordinary JIT cache for a small launch. Changing the BF16 store
+    # lowering costs more host time than it saves on a single tile.
+    if dtype == torch.bfloat16 and n > block:
+        with bf16_fast_store(dtype):
+            _add_backward_scale_kernel[grid](
+                grad_output,
+                grad_other,
+                n,
+                float(alpha),
+                BLOCK=block,
+                num_warps=8,
+                buffer_size_limit=2048,
+            )
+    else:
         _add_backward_scale_kernel[grid](
             grad_output,
             grad_other,
