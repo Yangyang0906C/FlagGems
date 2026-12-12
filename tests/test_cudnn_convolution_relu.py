@@ -132,8 +132,14 @@ def _reference_output(inp, weight, bias, stride, padding, dilation, groups):
     conv*d + relu built on the fp64-upcast CPU copy.
     """
     ndim = inp.ndim - 2
-    if utils.TO_CPU or ndim == 1:
-        if utils.TO_CPU:
+    # KLX lacks the fused ATen reference even in device-reference mode.
+    klx_device_reference = flag_gems.vendor_name == "kunlunxin" and not utils.TO_CPU
+    if utils.TO_CPU or klx_device_reference or ndim == 1:
+        if klx_device_reference:
+            ref_inp = inp.cpu().double()
+            ref_weight = weight.cpu().double()
+            ref_bias = None if bias is None else bias.cpu().double()
+        elif utils.TO_CPU:
             ref_inp = utils.to_reference(inp, True)
             ref_weight = utils.to_reference(weight, True)
             ref_bias = None if bias is None else utils.to_reference(bias, True)
@@ -154,7 +160,10 @@ def _reference_output(inp, weight, bias, stride, padding, dilation, groups):
         ref_out = _CONV_REF_FN[ndim](
             ref_inp, ref_weight, ref_bias, stride, padding, dilation, groups
         )
-        return torch.relu(ref_out)
+        ref_out = torch.relu(ref_out)
+        if klx_device_reference:
+            return ref_out.to(dtype=inp.dtype).to(inp.device)
+        return ref_out
     if ndim == 3 and inp.dtype == torch.float32:
         # The fused 3D fp32 engine may dispatch to TF32 tensor cores; the
         # reference is rebuilt from F.conv3d with TF32 disabled so it tracks
