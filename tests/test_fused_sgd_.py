@@ -68,7 +68,7 @@ def _skip_if_untrusted_cpu_ref(*shapes, dtype=None):
     so the CPU reference is untrustworthy for exactly that half-precision set
     and every other row keeps a real CPU reference.
     """
-    if not utils.TO_CPU:
+    if not utils.TO_CPU or flag_gems.vendor_name == "kunlunxin":
         return
     if dtype not in (torch.float16, torch.bfloat16):
         return
@@ -107,11 +107,22 @@ def _run_ref(op, params, grads, mbufs, **kwargs):
     stepped tensors are returned: callers must compare against the returned
     lists, not the tensors they passed in.
     """
-    params = [utils.to_reference(x) for x in params]
-    grads = [utils.to_reference(x) for x in grads]
-    mbufs = [utils.to_reference(x) for x in mbufs]
+    # P800 and CPU half-precision fused SGD can leave an entire vector of
+    # parameters unchanged. Compute the same step in CPU accumulator precision.
+    promote = flag_gems.vendor_name == "kunlunxin" and any(
+        x.dtype in (torch.float16, torch.bfloat16) and x.numel() >= 16 for x in params
+    )
+
+    def reference(t):
+        if promote:
+            return t.to(device="cpu", dtype=torch.float32)
+        return utils.to_reference(t)
+
+    params = [reference(x) for x in params]
+    grads = [reference(x) for x in grads]
+    mbufs = [reference(x) for x in mbufs]
     ref_kwargs = {
-        name: utils.to_reference(value) if isinstance(value, torch.Tensor) else value
+        name: reference(value) if isinstance(value, torch.Tensor) else value
         for name, value in kwargs.items()
     }
     op(tuple(params), tuple(grads), tuple(mbufs), **ref_kwargs)
