@@ -47,6 +47,8 @@ import torch
 
 from flag_gems import runtime
 
+from .relu import relu
+
 logger = logging.getLogger(__name__)
 
 _CAN_CAPTURE_NATIVE_KERNEL = hasattr(torch.library, "get_kernel")
@@ -57,18 +59,6 @@ if _CAN_CAPTURE_NATIVE_KERNEL:
     _NATIVE_CONVOLUTION = torch.library.get_kernel(
         torch.ops.aten.convolution.default, _DISPATCH_KEY
     )
-    try:
-        _NATIVE_RELU = torch.library.get_kernel(
-            torch.ops.aten.relu.default, _DISPATCH_KEY
-        )
-    except Exception:  # pragma: no cover - vendor torch always ships relu
-        _NATIVE_RELU = None
-
-
-def _relu(x):
-    if _NATIVE_RELU is not None:
-        return _NATIVE_RELU.call_boxed(_NATIVE_KEY_SET, x)
-    return torch.relu(x)
 
 
 def _check_input(input):
@@ -119,9 +109,9 @@ def _conv_relu(input, weight, bias, stride, padding, dilation, groups, ndim):
             groups,
             ndim,
         )
-        return _relu(conv).to(input.dtype)
+        return relu(conv).to(input.dtype)
     conv = _native_conv(input, weight, bias, stride, padding, dilation, groups, ndim)
-    return _relu(conv)
+    return relu(conv)
 
 
 def _native_impl(input, weight, bias, stride, padding, dilation, groups, out):
