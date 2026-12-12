@@ -30,6 +30,31 @@ from .copy import copy_
 logger = logging.getLogger(__name__)
 
 
+@triton.jit
+def _max_key(x):
+    # Order floating values as signed integers. Positive NaNs already rank
+    # above +inf; map negative NaNs there as well so one max propagates both.
+    if x.dtype == tl.float64:
+        bits = x.to(tl.int64, bitcast=True)
+        sign = bits >> 63
+        mask: tl.constexpr = 0x7FFFFFFFFFFFFFFF
+        inf: tl.constexpr = 0x7FF0000000000000
+    else:
+        bits = x.to(tl.float32).to(tl.int32, bitcast=True)
+        sign = bits >> 31
+        mask: tl.constexpr = 0x7FFFFFFF
+        inf: tl.constexpr = 0x7F800000
+    key = bits ^ (sign & mask)
+    return tl.where((bits & mask) > inf, mask, key)
+
+
+@triton.jit
+def _max_value(key):
+    if key.dtype == tl.int64:
+        return (key ^ ((key >> 63) & 0x7FFFFFFFFFFFFFFF)).to(tl.float64, bitcast=True)
+    return (key ^ ((key >> 31) & 0x7FFFFFFF)).to(tl.float32, bitcast=True)
+
+
 @libentry()
 @triton.jit
 def amax_kernel_1(
@@ -48,10 +73,10 @@ def amax_kernel_1(
         inp_val = tl.load(inp_ptrs, mask=mask, other=-float("inf"))
     else:
         inp_val = tl.load(inp_ptrs)
-    amax_val = tl.max(inp_val)
     if inp_val.dtype.is_floating():
-        has_nan = tl.max((inp_val != inp_val).to(tl.int32))
-        amax_val = tl.where(has_nan != 0, float("nan"), amax_val)
+        amax_val = _max_value(tl.max(_max_key(inp_val)))
+    else:
+        amax_val = tl.max(inp_val)
     mid_ptr = mid + pid
     tl.store(mid_ptr, amax_val)
 
@@ -63,10 +88,10 @@ def amax_kernel_2(mid, out, mid_size, BLOCK_MID: tl.constexpr):
     mid_ptrs = mid + offset
     mask = offset < mid_size
     mid_val = tl.load(mid_ptrs, mask=mask, other=-float("inf"))
-    amax_val = tl.max(mid_val)
     if mid_val.dtype.is_floating():
-        has_nan = tl.max((mid_val != mid_val).to(tl.int32))
-        amax_val = tl.where(has_nan != 0, float("nan"), amax_val)
+        amax_val = _max_value(tl.max(_max_key(mid_val)))
+    else:
+        amax_val = tl.max(mid_val)
     tl.store(out, amax_val)
 
 
@@ -116,8 +141,7 @@ def amax_kernel_2d(
     # NEED_MASK=False compiles to a mask-free kernel (all tiles full because M
     # and N both divide by the block sizes), avoiding the XPU masked-memory
     # slow path entirely.
-    acc = tl.full([BLOCK_M, 1], value=-float("inf"), dtype=tl.float32)
-    has_nan = tl.full([BLOCK_M, 1], 0, tl.int32)
+    acc = tl.full([BLOCK_M, 1], -2139095041, tl.int32)  # key of -inf
     for off in range(0, N, BLOCK_N):
         cols = off + tl.arange(0, BLOCK_N)[None, :]
         if NEED_MASK:
@@ -125,13 +149,11 @@ def amax_kernel_2d(
             mask = row_mask & col_mask
             a = tl.load(inp + cols, mask, other=-float("inf")).to(tl.float32)
             a = tl.where(mask, a, -float("inf"))
-            blk = tl.max(a, axis=1)[:, None]
         else:
             a = tl.load(inp + cols).to(tl.float32)
-            blk = tl.max(a, axis=1)[:, None]
-        has_nan |= tl.max((a != a).to(tl.int32), axis=1)[:, None]
+        blk = tl.max(_max_key(a), axis=1)[:, None]
         acc = tl.maximum(acc, blk)
-    acc = tl.where(has_nan != 0, float("nan"), acc)
+    acc = _max_value(acc)
     if NEED_MASK:
         tl.store(out, acc, row_mask)
     else:
