@@ -404,9 +404,8 @@ def _run_flat(grad_output, self, other_t, other_neg):
     if n == 0:
         return out
 
-    same_dtype = (
-        grad_output.dtype == self.dtype
-        and (other_t is None or other_t.dtype == self.dtype)
+    same_dtype = grad_output.dtype == self.dtype and (
+        other_t is None or other_t.dtype == self.dtype
     )
     thresh = _NAN_THRESHOLD.get(self.dtype)
     pair = thresh in (0x7C00, 0x7F80)
