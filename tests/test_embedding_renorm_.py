@@ -67,5 +67,5 @@ def test_embedding_renorm_(shape, dtype, norm_type, max_norm):
 
     # embedding_renorm_ is in-place: validate both the returned handle and the
     # mutated input tensor against the reference.
-    utils.gems_assert_close(res_out, ref_out.to(res_out.device), dtype)
-    utils.gems_assert_close(inp, ref_inp.to(inp.device), dtype)
+    utils.gems_assert_close(res_out, ref_out, dtype)
+    utils.gems_assert_close(inp, ref_inp, dtype)
