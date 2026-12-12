@@ -24,7 +24,6 @@ from flag_gems.utils import libentry
 from flag_gems.utils import triton_lang_extension as ext
 
 from .amax_backward import amax_backward
-
 from .copy import copy_
 
 logger = logging.getLogger(__name__)
