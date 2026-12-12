@@ -81,6 +81,10 @@ def test_addcmul_out_broadcast(inp_shape, t1_shape, t2_shape, out_shape, dtype):
 
     v = float(np.float32(random.random()))
 
+    # XDNN requires the out buffer and inputs to have the same dtype. The
+    # independent CPU reference supports the upcast inputs and the requested out dtype.
+    if flag_gems.vendor_name == "kunlunxin":
+        ref_inp, ref_t1, ref_t2 = ref_inp.cpu(), ref_t1.cpu(), ref_t2.cpu()
     ref_out_tensor = torch.randn(out_shape, dtype=dtype, device=ref_inp.device)
     ref_result = torch.addcmul(ref_inp, ref_t1, ref_t2, value=v, out=ref_out_tensor)
 
@@ -91,6 +95,8 @@ def test_addcmul_out_broadcast(inp_shape, t1_shape, t2_shape, out_shape, dtype):
     assert list(res_out_tensor.shape) == list(
         broadcast_shape
     ), f"out tensor was not resized: expected {broadcast_shape}, got {res_out_tensor.shape}"
+    if flag_gems.vendor_name == "kunlunxin":
+        res_result = res_result.cpu()
     utils.gems_assert_close(res_result, ref_result, dtype)
 
 
