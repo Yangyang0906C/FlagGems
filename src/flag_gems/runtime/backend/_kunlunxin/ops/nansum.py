@@ -511,9 +511,7 @@ def _make_nansum_backward(inp, dim, keepdim):
             )
         else:
             strides = iter(grad.stride())
-            gs = tuple(
-                0 if axis in reduced else next(strides) for axis in range(rank)
-            )
+            gs = tuple(0 if axis in reduced else next(strides) for axis in range(rank))
         key = (
             base,
             xs,
