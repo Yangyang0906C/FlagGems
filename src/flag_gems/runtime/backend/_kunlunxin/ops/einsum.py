@@ -120,11 +120,11 @@ def _flat_partial_kernel(x_ptr, partial_ptr, ITERS: tl.constexpr, BLOCK: tl.cons
 
 @triton.jit
 def _sum_dim_kernel(
-    a_ptr, out_ptr, I, J, K, BLOCK_K: tl.constexpr, NEED_MASK: tl.constexpr
+    a_ptr, out_ptr, num_rows, J, K, BLOCK_K: tl.constexpr, NEED_MASK: tl.constexpr
 ):
     # One program per output column j; each iteration reads the K-contiguous
     # slice of product index i.  The inner reduction state is a K-vector, so
-    # no [I, K] 2-D tile (which XPU Triton rejects) is ever materialised.
+    # no [num_rows, K] 2-D tile (which XPU Triton rejects) is ever materialised.
     j = tl.program_id(0)
     koffs = tl.arange(0, BLOCK_K)
     acc = tl.zeros((BLOCK_K,), dtype=tl.float32)
@@ -132,12 +132,12 @@ def _sum_dim_kernel(
     step = J * K
     if NEED_MASK:
         mask = koffs < K
-        for i in range(I):
+        for i in range(num_rows):
             acc += tl.load(a_ptr + i * step + base + koffs, mask=mask, other=0.0).to(
                 tl.float32
             )
     else:
-        for i in range(I):
+        for i in range(num_rows):
             acc += tl.load(a_ptr + i * step + base + koffs).to(tl.float32)
     tl.store(out_ptr + j, tl.sum(acc).to(out_ptr.dtype.element_ty))
 
