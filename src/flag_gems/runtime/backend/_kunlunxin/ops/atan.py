@@ -194,24 +194,24 @@ _BWD_FALLBACK_TILE = 2048
 
 
 @triton.jit
-def _atan_bwd_kernel(X, G, O, TILE: tl.constexpr):
+def _atan_bwd_kernel(X, G, out_ptr, TILE: tl.constexpr):
     pid = ext.program_id(0)
     off = pid * TILE + tl.arange(0, TILE)
     x = tl.load(X + off).to(tl.float32)
     g = tl.load(G + off).to(tl.float32)
     r = g * (1.0 / (1.0 + x * x))
-    tl.store(O + off, r.to(O.dtype.element_ty))
+    tl.store(out_ptr + off, r.to(out_ptr.dtype.element_ty))
 
 
 @triton.jit
-def _atan_bwd_kernel_masked(X, G, O, n, TILE: tl.constexpr):
+def _atan_bwd_kernel_masked(X, G, out_ptr, n, TILE: tl.constexpr):
     pid = ext.program_id(0)
     off = pid * TILE + tl.arange(0, TILE)
     mask = off < n
     x = tl.load(X + off, mask=mask, other=0.0).to(tl.float32)
     g = tl.load(G + off, mask=mask, other=0.0).to(tl.float32)
     r = g * (1.0 / (1.0 + x * x))
-    tl.store(O + off, r.to(O.dtype.element_ty), mask=mask)
+    tl.store(out_ptr + off, r.to(out_ptr.dtype.element_ty), mask=mask)
 
 
 def _bwd_launch(x, g, out, n, tile, masked):
