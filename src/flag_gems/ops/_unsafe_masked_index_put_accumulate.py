@@ -57,7 +57,7 @@ def _broadcast_sum(
         value = tl.load(V + base + offset(j, RSHAPE, RSTRIDES), j < RN, other=0).to(
             XTYPE
         )
-        total += tl.sum(value, 0)
+        total += tl.sum(tl.where(j < RN, value, 0.0), 0)
     tl.store(O + out_index, total)
 
 
