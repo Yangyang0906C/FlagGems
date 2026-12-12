@@ -171,7 +171,15 @@ def index_kernel(
             gaddress += coords[d] * GSTRIDES[d]
         value = tl.load(G + gaddress, active, other=0)
         if MODE == 1:
-            tl.atomic_add(O + address, value, active, sem="relaxed")
+            if MASKED and POINTER_TYPES is not None:
+                tl.atomic_add(
+                    O + tl.where(active, address, 0),
+                    tl.where(active, value, 0),
+                    live,
+                    sem="relaxed",
+                )
+            else:
+                tl.atomic_add(O + address, value, active, sem="relaxed")
         else:
             tl.store(O + address, value, active)
     else:
