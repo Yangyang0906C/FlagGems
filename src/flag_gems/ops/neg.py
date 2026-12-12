@@ -20,6 +20,7 @@ import torch
 import triton
 import triton.language as tl
 
+from flag_gems import runtime
 from flag_gems.runtime import torch_device_fn
 from flag_gems.utils import pointwise_dynamic
 
@@ -44,6 +45,9 @@ def _flip_sign_bit(x, integer_type: tl.constexpr, width: tl.constexpr):
     return tl.where(x == x, flipped, -x)
 
 
+_XPU_WIDENS_BF16 = tl.constexpr(runtime.device.vendor_name == "kunlunxin")
+
+
 @triton.jit
 def _negative_value(x):
     # Arithmetic 0-x may lose the sign of +0. Flip finite/inf sign bits
@@ -53,6 +57,10 @@ def _negative_value(x):
         return _flip_sign_bit(x, tl.uint64, 64)
     elif x.dtype == tl.float32:
         return _flip_sign_bit(x, tl.uint32, 32)
+    elif x.dtype == tl.bfloat16 and _XPU_WIDENS_BF16:
+        # KLX widens BF16 registers before this bitcast. FP32 represents each
+        # finite BF16 value exactly and lets us flip signed zero as well.
+        return _flip_sign_bit(x.to(tl.float32), tl.uint32, 32).to(tl.bfloat16)
     elif x.dtype == tl.float16 or x.dtype == tl.bfloat16:
         return _flip_sign_bit(x, tl.uint16, 16)
     else:
