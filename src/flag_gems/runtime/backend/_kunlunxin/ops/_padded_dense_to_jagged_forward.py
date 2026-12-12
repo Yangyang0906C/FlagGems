@@ -420,9 +420,7 @@ def _padded_dense_to_jagged_forward(dense, offsets, total_L=None):
         else:
             block = _SINGLE_BLOCK
         chunks = triton.cdiv(max_elems, block)
-        use_int64_index = (
-            max(kernel_dense.numel(), kernel_output.numel()) >= 2**31
-        )
+        use_int64_index = max(kernel_dense.numel(), kernel_output.numel()) >= 2**31
         offsets_0 = offsets_contiguous[0]
         grid = (min(dense.size(0), _SINGLE_GRID_CAP),)
         with torch_device_fn.device(dense.device):
