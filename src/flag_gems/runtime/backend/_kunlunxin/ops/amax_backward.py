@@ -21,6 +21,8 @@ import triton.language as tl
 from flag_gems.ops.amax import amax_backward as _generic_amax_backward
 from flag_gems.runtime import torch_device_fn
 
+from .copy import copy_
+
 logger = logging.getLogger(__name__)
 
 # P800 tile limits: a [BLOCK_M, BLOCK_N] reduction row tile compiles with
@@ -104,7 +106,7 @@ def _permuted_contiguous(inp, batch_dims, reduce_dims):
         return view, None
     src = torch.empty(view.shape, dtype=inp.dtype, device=inp.device)
     with torch_device_fn.device(inp.device):
-        torch.ops.aten._copy_from(view, src, False)
+        copy_(src, view)
     inverse = tuple(order.index(axis) for axis in range(inp.ndim))
     return src, inverse
 
@@ -170,5 +172,5 @@ def amax_backward(grad_output, inp, output, dim=None, keepdim=False):
             num_warps=4,
         )
         if inverse is not None:
-            torch.ops.aten._copy_from(out_buf.permute(inverse), grad_input, False)
+            copy_(grad_input, out_buf.permute(inverse))
     return grad_input

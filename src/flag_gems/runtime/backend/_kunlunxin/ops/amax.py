@@ -25,6 +25,8 @@ from flag_gems.utils import triton_lang_extension as ext
 
 from .amax_backward import amax_backward
 
+from .copy import copy_
+
 logger = logging.getLogger(__name__)
 
 
@@ -162,7 +164,7 @@ def _amax_flat(inp, out, device):
     if not inp.is_contiguous():
         src = torch.empty(inp.shape, dtype=inp.dtype, device=device)
         with torch_device_fn.device(device):
-            torch.ops.aten._copy_from(inp, src, False)
+            copy_(src, inp)
         inp = src
     # The staging kernels index the buffer linearly and slice the tail, so they
     # need a genuine flat (1-D) view: slicing a multi-dim tensor with a flat
