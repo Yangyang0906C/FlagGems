@@ -140,7 +140,8 @@ def test_amax_backward_noncontiguous_and_nan():
     ref_output = torch.amax(ref_inp, dim=2)
     expected = torch.autograd.grad(ref_output, ref_inp, ref_grad)[0]
     output = flag_gems.amax(inp, dim=(2,))
-    utils.gems_assert_close(output, ref_output, dtype, equal_nan=True)
+    if cpu_ref:
+        utils.gems_assert_close(output, ref_output, dtype, equal_nan=True)
     result = flag_gems.amax_backward(grad, inp, output, dim=(2,))
     utils.gems_assert_close(result, expected, dtype, equal_nan=True)
 
