@@ -4,6 +4,8 @@ import torch
 import triton
 import triton.language as tl
 
+from flag_gems.ops._nested_view_from_buffer import _nested_view_from_buffer
+
 from .copy import _copy_flat_kernel, _pick_flat_block
 
 logger = logging.getLogger(__name__)
@@ -161,9 +163,7 @@ def _nested_view_from_buffer_copy(
         # `values` is a fresh exactly-sized copy, so the native kernel's
         # buffer_storage_size == nested-size assertion holds; the aten dispatch also
         # works under `use_gems` (the FlagGems view gem delegates to the same kernel).
-        return torch.ops.aten._nested_view_from_buffer(
-            values, nested_size, nested_strides, offsets
-        )
+        return _nested_view_from_buffer(values, nested_size, nested_strides, offsets)
 
     # Device-resident metadata: build a jagged view without any host round-trip.
     if (
