@@ -225,7 +225,9 @@ def reflection_pad3d_backward(grad_output, self, padding):
                 dst = out
                 kind = out_kind
             else:
-                dst = torch.empty((L, dims[0], dims[1], dims[2]), dtype=itype, device=cur.device)
+                dst = torch.empty(
+                    (L, dims[0], dims[1], dims[2]), dtype=itype, device=cur.device
+                )
                 kind = 0
             block = _pick_block(n)
             _fold_axis_kernel[(triton.cdiv(n, block),)](
