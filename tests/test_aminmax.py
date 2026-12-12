@@ -601,17 +601,19 @@ def test_aminmax_backward_noncontiguous_and_nan():
     min_output, max_output = flag_gems.aminmax(inp, dim=2)
     grad_min = torch.randn_like(min_output)
     grad_max = torch.randn_like(max_output)
-    ref_inp = utils.to_reference(inp.detach(), False).requires_grad_()
+    # Native KLX reductions drop NaNs; CPU preserves the PyTorch gradient contract.
+    reference_device = "cpu" if flag_gems.vendor_name == "kunlunxin" else utils.to_reference(inp, False).device
+    ref_inp = inp.detach().to(reference_device).requires_grad_()
     ref_min, ref_max = _aminmax_reference(ref_inp, dim=2)
     expected = torch.autograd.grad(
         (ref_min, ref_max),
         ref_inp,
-        (utils.to_reference(grad_min, False), utils.to_reference(grad_max, False)),
+        (grad_min.to(reference_device), grad_max.to(reference_device)),
     )[0]
     result = flag_gems.aminmax_backward(
         grad_min, grad_max, inp, min_output, max_output, dim=2
     )
-    utils.gems_assert_close(result, expected, dtype, equal_nan=True)
+    utils.gems_assert_close(result, expected.to(result.device), dtype, equal_nan=True)
 
 
 @pytest.mark.aminmax_backward
