@@ -77,10 +77,13 @@ def _sum_to_shape(grad, shape):
     # round to bf16/fp16 before the final cast.
     lead = grad.ndim - len(shape)
     axes = list(range(lead)) + [
-        lead + i for i, size in enumerate(shape)
+        lead + i
+        for i, size in enumerate(shape)
         if size == 1 and grad.shape[lead + i] != 1
     ]
-    dtype = torch.float32 if grad.dtype in (torch.bfloat16, torch.float16) else grad.dtype
+    dtype = (
+        torch.float32 if grad.dtype in (torch.bfloat16, torch.float16) else grad.dtype
+    )
     return grad.sum(dim=axes, dtype=dtype).reshape(shape).to(grad.dtype)
 
 
