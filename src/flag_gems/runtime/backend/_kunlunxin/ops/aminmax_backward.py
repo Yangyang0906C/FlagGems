@@ -46,6 +46,8 @@ from flag_gems.runtime import torch_device_fn
 from flag_gems.utils import libentry
 from flag_gems.utils import triton_lang_extension as ext
 
+from .copy import copy_
+
 logger = logging.getLogger(__name__)
 
 _MAX_BLOCK_N = 256
@@ -326,7 +328,7 @@ def _fast_middle_axis(grad_min, grad_max, inp, min_output, max_output, axis, M, 
     view = inp.permute(order)
     src = torch.empty(view.shape, dtype=inp.dtype, device=inp.device)
     with torch_device_fn.device(inp.device):
-        torch.ops.aten._copy_from(view, src, False)
+        copy_(src, view)
     grad_src = torch.empty(src.shape, dtype=inp.dtype, device=inp.device)
     min_flat = min_output.reshape(-1)
     max_flat = max_output.reshape(-1)
@@ -350,7 +352,7 @@ def _fast_middle_axis(grad_min, grad_max, inp, min_output, max_output, axis, M, 
     grad_input = torch.empty(inp.shape, dtype=inp.dtype, device=inp.device)
     inv = [order.index(i) for i in range(ndim)]
     with torch_device_fn.device(inp.device):
-        torch.ops.aten._copy_from(grad_src.permute(inv), grad_input, False)
+        copy_(grad_input, grad_src.permute(inv))
     return grad_input
 
 
