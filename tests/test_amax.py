@@ -131,11 +131,16 @@ def test_amax_backward_noncontiguous_and_nan():
     )
     inp[0, 0, 0] = float("nan")
     grad = torch.randn((19, 17), dtype=dtype, device=flag_gems.device)
-    ref_inp = utils.to_reference(inp.detach(), False).requires_grad_()
-    expected = torch.autograd.grad(
-        torch.amax(ref_inp, dim=2), ref_inp, utils.to_reference(grad, False)
-    )[0]
+    # KLX eager ignores NaNs during amax. CPU PyTorch propagates them in the
+    # reduction and its gradient; compare the device forward and backward.
+    cpu_ref = flag_gems.vendor_name == "kunlunxin"
+    ref_inp = inp.detach().cpu() if cpu_ref else utils.to_reference(inp.detach())
+    ref_inp.requires_grad_()
+    ref_grad = grad.cpu() if cpu_ref else utils.to_reference(grad)
+    ref_output = torch.amax(ref_inp, dim=2)
+    expected = torch.autograd.grad(ref_output, ref_inp, ref_grad)[0]
     output = flag_gems.amax(inp, dim=(2,))
+    utils.gems_assert_close(output, ref_output, dtype, equal_nan=True)
     result = flag_gems.amax_backward(grad, inp, output, dim=(2,))
     utils.gems_assert_close(result, expected, dtype, equal_nan=True)
 

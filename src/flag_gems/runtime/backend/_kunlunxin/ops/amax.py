@@ -49,6 +49,9 @@ def amax_kernel_1(
     else:
         inp_val = tl.load(inp_ptrs)
     amax_val = tl.max(inp_val)
+    if inp_val.dtype.is_floating():
+        has_nan = tl.max((inp_val != inp_val).to(tl.int32))
+        amax_val = tl.where(has_nan != 0, float("nan"), amax_val)
     mid_ptr = mid + pid
     tl.store(mid_ptr, amax_val)
 
@@ -61,6 +64,9 @@ def amax_kernel_2(mid, out, mid_size, BLOCK_MID: tl.constexpr):
     mask = offset < mid_size
     mid_val = tl.load(mid_ptrs, mask=mask, other=-float("inf"))
     amax_val = tl.max(mid_val)
+    if mid_val.dtype.is_floating():
+        has_nan = tl.max((mid_val != mid_val).to(tl.int32))
+        amax_val = tl.where(has_nan != 0, float("nan"), amax_val)
     tl.store(out, amax_val)
 
 
@@ -111,6 +117,7 @@ def amax_kernel_2d(
     # and N both divide by the block sizes), avoiding the XPU masked-memory
     # slow path entirely.
     acc = tl.full([BLOCK_M, 1], value=-float("inf"), dtype=tl.float32)
+    has_nan = tl.full([BLOCK_M, 1], 0, tl.int32)
     for off in range(0, N, BLOCK_N):
         cols = off + tl.arange(0, BLOCK_N)[None, :]
         if NEED_MASK:
@@ -122,7 +129,9 @@ def amax_kernel_2d(
         else:
             a = tl.load(inp + cols).to(tl.float32)
             blk = tl.max(a, axis=1)[:, None]
+        has_nan |= tl.max((a != a).to(tl.int32), axis=1)[:, None]
         acc = tl.maximum(acc, blk)
+    acc = tl.where(has_nan != 0, float("nan"), acc)
     if NEED_MASK:
         tl.store(out, acc, row_mask)
     else:
@@ -280,7 +289,7 @@ def _amax_impl(inp, dim=None, keepdim=False):
             # `_copy_from`) instead of launching a reduction kernel at all.
             out = torch.empty(shape, dtype=dtype, device=inp.device)
             with torch_device_fn.device(inp.device):
-                torch.ops.aten._copy_from(inp, out, False)
+                copy_(out, inp)
             if not keepdim:
                 out = out.squeeze(dim=dim)
             return out
@@ -299,7 +308,7 @@ def _amax_impl(inp, dim=None, keepdim=False):
         else:
             src = torch.empty(list(view.shape), dtype=dtype, device=inp.device)
             with torch_device_fn.device(inp.device):
-                torch.ops.aten._copy_from(view, src, False)
+                copy_(src, view)
 
         out = torch.empty(shape, dtype=dtype, device=inp.device)
 
