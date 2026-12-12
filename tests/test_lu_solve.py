@@ -174,8 +174,10 @@ def test_lu_solve_out_non_contiguous(dtype):
 def test_lu_solve_dtype_mismatch():
     n, nrhs = 4, 2
     B, LU, pivots = _make_inputs(n, nrhs, torch.float32)
+    mismatched_lu = LU.half() if flag_gems.vendor_name == "kunlunxin" else LU.double()
+    assert B.dtype != mismatched_lu.dtype
     with pytest.raises(ValueError, match="same dtype"):
-        flag_gems.lu_solve(B, LU.double(), pivots)
+        flag_gems.lu_solve(B, mismatched_lu, pivots)
 
 
 @pytest.mark.lu_solve
