@@ -44,6 +44,10 @@ import triton.language as tl
 
 from flag_gems.runtime import device as _runtime_device
 
+from .bmm import bmm
+from .mm import mm
+from .mul import mul
+
 logger = logging.getLogger(__name__)
 
 if getattr(torch.einsum, "_flag_gems_kunlunxin_einsum", False):
@@ -271,7 +275,7 @@ def _matmul(operands):
         return None
     if a.shape[1] != b.shape[0] or a.device != b.device:
         return None
-    return torch.mm(a, b)
+    return mm(a, b)
 
 
 def _bmm(operands):
@@ -286,7 +290,7 @@ def _bmm(operands):
         return None
     if a.shape[0] != b.shape[0] or a.shape[2] != b.shape[1] or a.device != b.device:
         return None
-    return torch.bmm(a, b)
+    return bmm(a, b)
 
 
 def _dot(operands):
@@ -314,7 +318,7 @@ def _outer(operands):
         return None
     # A broadcast multiply is the natural outer product; under use_gems() this
     # is served by the fused gem mul instead of the einsum decomposition.
-    return torch.mul(a.unsqueeze(1), b.unsqueeze(0))
+    return mul(a.unsqueeze(1), b.unsqueeze(0))
 
 
 def _trace(operands):
@@ -378,7 +382,7 @@ def _ellipsis_bmm(operands):
         return None
     a2 = a.reshape(-1, a.shape[-2], a.shape[-1])
     b2 = b.reshape(-1, b.shape[-2], b.shape[-1])
-    out = torch.bmm(a2, b2)
+    out = bmm(a2, b2)
     return out.reshape(*a.shape[:-2], a.shape[-2], b.shape[-1])
 
 
