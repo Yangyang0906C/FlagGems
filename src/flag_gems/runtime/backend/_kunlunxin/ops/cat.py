@@ -23,6 +23,8 @@ from flag_gems.utils.tensor_wrapper import StridedBuffer
 
 from ..utils.pointwise_dynamic import pointwise_dynamic
 
+from flag_gems.ops.cat import _cat_graph, _needs_graph_op
+
 logger = logging.getLogger(__name__)
 # NOTE: is_cat=True makes the pointwise codegen emit buffer_size_limit=512 for the
 # strided copy. Without it (default buffer_size_limit=2048), an inner-dim cat whose
@@ -367,6 +369,8 @@ def cat_out(
     *,
     out: torch.Tensor,
 ) -> torch.Tensor:
+    if _needs_graph_op(A, out):
+        return torch.ops.flag_gems._cat_out_graph_v1.default(list(A), dim, out)
     # cat.out was NOT overridden by kunlunxin before, so it fell back to the
     # generic ops/cat.py::cat_out, whose hand-written raw @triton.jit
     # `cat_copy_func_kernel_4` (fixed BLOCK=1024, no @libentry caching)
@@ -563,6 +567,8 @@ class CatFunction(torch.autograd.Function):
 
 def cat(A, dim=0):
     tensors = tuple(A)
+    if _needs_graph_op(tensors):
+        return _cat_graph(list(tensors), dim)
     if torch.is_grad_enabled() and any(x.requires_grad for x in tensors):
         return CatFunction.apply(dim, *tensors)
     return _cat_forward(tensors, dim)
