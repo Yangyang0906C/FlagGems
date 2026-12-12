@@ -324,9 +324,7 @@ def _gather_dense(  # noqa: PLR0913 - one scalar per padded axis slot
             stride = s6
         else:
             stride = s7
-        coord = tl.load(indices_ptr + k * si0 + entry, mask=mask, other=0).to(
-            tl.int64
-        )
+        coord = tl.load(indices_ptr + k * si0 + entry, mask=mask, other=0).to(tl.int64)
         base += coord * stride
 
     # ``base`` already points at the first element of the dense block, whose
