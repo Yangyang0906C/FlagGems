@@ -130,6 +130,8 @@ def _native_impl(input, weight, bias, stride, padding, dilation, groups, out):
         # torch.library.get_kernel (same fallback as conv_transpose1d).
         from flag_gems.ops.cudnn_convolution_relu import (
             cudnn_convolution_relu as _generic,
+        )
+        from flag_gems.ops.cudnn_convolution_relu import (
             cudnn_convolution_relu_out as _generic_out,
         )
 
