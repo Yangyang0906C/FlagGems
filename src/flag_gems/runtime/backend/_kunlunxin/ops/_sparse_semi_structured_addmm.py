@@ -45,7 +45,6 @@ from flag_gems.runtime import torch_device_fn
 
 from ._sparse_semi_structured_linear import (
     _sparse_gate_linear_kernel,
-    _sparse_gate_words_kernel,
     _word_gate_mask,
 )
 from .mm import mm as _gems_mm
