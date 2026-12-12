@@ -279,9 +279,7 @@ def put_scatter_kernel(
             imag = tl.load(source_ptr + 2 * offsets + 1, mask=final_mask, other=0)
             real_off = 2 * out_offsets
             if IS_ACCUMULATE:
-                tl.atomic_add(
-                    out_ptr + real_off, real, mask=final_mask, sem="relaxed"
-                )
+                tl.atomic_add(out_ptr + real_off, real, mask=final_mask, sem="relaxed")
                 tl.atomic_add(
                     out_ptr + real_off + 1, imag, mask=final_mask, sem="relaxed"
                 )
