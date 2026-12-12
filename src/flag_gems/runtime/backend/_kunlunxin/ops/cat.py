@@ -19,11 +19,10 @@ import triton
 import triton.language as tl
 from _kunlunxin.utils.codegen_config_utils import CodeGenConfig
 
+from flag_gems.ops.cat import _cat_graph, _needs_graph_op
 from flag_gems.utils.tensor_wrapper import StridedBuffer
 
 from ..utils.pointwise_dynamic import pointwise_dynamic
-
-from flag_gems.ops.cat import _cat_graph, _needs_graph_op
 
 logger = logging.getLogger(__name__)
 # NOTE: is_cat=True makes the pointwise codegen emit buffer_size_limit=512 for the
