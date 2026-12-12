@@ -332,9 +332,7 @@ def _apply_one_out(t):
         )
         return out
     if n % _BLOCK == 0:
-        _cosh_out_exact_kernel[(n // _BLOCK,)](
-            t, out, BLOCK=_BLOCK, LD=ld, num_warps=4
-        )
+        _cosh_out_exact_kernel[(n // _BLOCK,)](t, out, BLOCK=_BLOCK, LD=ld, num_warps=4)
         return out
     block = min(_BLOCK, _next_pow2(max(n, 1)))
     _cosh_out_contig_kernel[((n + block - 1) // block,)](
