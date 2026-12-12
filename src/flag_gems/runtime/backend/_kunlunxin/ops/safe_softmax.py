@@ -9,6 +9,8 @@ from flag_gems.runtime import torch_device_fn
 from flag_gems.utils import libentry
 from flag_gems.utils import triton_lang_extension as ext
 
+from .copy import copy_
+
 logger = logging.getLogger(__name__)
 
 
@@ -241,10 +243,7 @@ def _safe_softmax(x: torch.Tensor, dim: int = -1, dtype: torch.dtype = None):
     with torch_device_fn.device(x.device):
         if K > 1:
             # Rearrange [M, N, K] -> [M, K, N] so the reduced dim N is innermost
-            # (the only fast axis on this XPU). Transpose copies go through
-            # aten._copy_from, which flag_gems NEVER overrides, so they run at
-            # native strided-copy speed (the old `.contiguous()` path dispatched
-            # to the gems copy override and was much slower).
+            # (the only fast axis on this XPU).
             #
             # NB: the source and destination must have the SAME rank. Copying the
             # [M, K, N] view into a flattened [M*K, N] buffer made aten try to
@@ -253,7 +252,7 @@ def _safe_softmax(x: torch.Tensor, dim: int = -1, dtype: torch.dtype = None):
             # for the copy and only flatten (a free view) for the kernel launch.
             inp_view = x.view(M, N, K).transpose(1, 2)  # [M, K, N]
             inp_reshaped = torch.empty((M, K, N), dtype=x.dtype, device=x.device)
-            torch.ops.aten._copy_from(inp_view, inp_reshaped, False)
+            copy_(inp_reshaped, inp_view)
 
             out_flat = torch.empty((M * K, N), dtype=kern_dtype, device=out.device)
             _safe_softmax_launch(out_flat, inp_reshaped.view(M * K, N), M * K, N)
@@ -261,18 +260,17 @@ def _safe_softmax(x: torch.Tensor, dim: int = -1, dtype: torch.dtype = None):
             # Write the flattened result back into `out` (allocated in the
             # original [M, N, K] layout) through the matching [M, K, N] view.
             out_view = out.view(M, N, K).transpose(1, 2)  # [M, K, N]
-            torch.ops.aten._copy_from(out_flat.view(M, K, N), out_view, False)
+            copy_(out_view, out_flat.view(M, K, N))
         else:
             _safe_softmax_launch(out, x, M, N)
 
     if not out.is_contiguous():
         # The K>1 rearrangement returns a transposed view; the ATen reference
-        # returns a contiguous tensor, so mirror that layout. Go through
-        # aten._copy_from so the copy never re-enters the gems copy_ override.
+        # returns a contiguous tensor, so mirror that layout.
         # NB: torch.empty_like(out) would preserve the strided layout
         # (preserve_format), so allocate with an explicit contiguous shape.
         tmp = torch.empty(out.shape, dtype=out.dtype, device=out.device)
-        torch.ops.aten._copy_from(out, tmp, False)
+        copy_(tmp, out)
         out = tmp
 
     if need_cast:
