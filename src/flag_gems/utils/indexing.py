@@ -163,8 +163,8 @@ def index_kernel(
             v = coords[MAPPING[d]]
         address += v * XSTRIDES[d]
     if MODE == 0:
-        value = tl.load(G + address, active, other=FILL)
-        tl.store(O + i, value, live)
+        value = tl.load(G + tl.where(active, address, 0), live, other=FILL)
+        tl.store(O + i, tl.where(active, value, FILL), live)
     elif MODE == 1 or MODE == 3:
         gaddress = tl.full((B,), 0, tl.int64)
         for d in tl.static_range(len(QUERY)):

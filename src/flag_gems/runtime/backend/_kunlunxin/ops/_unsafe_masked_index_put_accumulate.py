@@ -431,6 +431,10 @@ def _unsafe_masked_index_put_accumulate_multi_round(
 
 def _unsafe_masked_index_put_accumulate(input, mask, indices, values):
     logger.debug("GEMS_KUNLUNXIN _UNSAFE_MASKED_INDEX_PUT_ACCUMULATE")
+    if torch.is_grad_enabled() and (input.requires_grad or values.requires_grad):
+        from flag_gems.ops._unsafe_masked_index_put_accumulate import index_autograd
+
+        return index_autograd([input, values], {"mask": mask, "indices": indices})
     rank = input.ndim
     if rank < 1 or rank > 3 or len(indices) != rank:
         raise RuntimeError(
