@@ -72,6 +72,10 @@ def test_embedding_renorm_(shape, dtype, norm_type, max_norm):
     ref_inp = utils.to_reference(inp, upcast=_reference_upcast(dtype))
     ref_indices = utils.to_reference(indices)
 
+    if flag_gems.vendor_name == "kunlunxin":
+        # The native in-place reference is unavailable on P800.
+        ref_inp = ref_inp.cpu()
+        ref_indices = ref_indices.cpu()
     ref_out = torch.ops.aten.embedding_renorm_(
         ref_inp, ref_indices, max_norm, norm_type
     )
@@ -79,5 +83,5 @@ def test_embedding_renorm_(shape, dtype, norm_type, max_norm):
 
     # embedding_renorm_ is in-place: validate both the returned handle and the
     # mutated input tensor against the reference.
-    utils.gems_assert_close(res_out, ref_out, dtype)
-    utils.gems_assert_close(inp, ref_inp, dtype)
+    utils.gems_assert_close(res_out, ref_out.to(res_out.device), dtype)
+    utils.gems_assert_close(inp, ref_inp.to(inp.device), dtype)
