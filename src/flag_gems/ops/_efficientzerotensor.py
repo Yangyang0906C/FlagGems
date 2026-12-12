@@ -103,11 +103,6 @@ def _efficientzerotensor(
     if cached is None:
         cached = _layout(size)
     strides, numel = cached
-    # A ZeroTensor owns no storage, so the native factory keeps the requested
-    # device verbatim, including an unspecified accelerator index (device
-    # "cuda" stays index -1 and compares equal only to another "cuda"). It must
-    # never be resolved through a probe allocation: that would turn the result
-    # into "cuda:0" and break the device contract the native factory keeps.
     if device is None:
         device = torch.device(device_.name)
     elif type(device) is not torch.device:
@@ -116,6 +111,14 @@ def _efficientzerotensor(
             resolved = torch.device(device)
             _DEVICE_CACHE[device] = resolved
         device = resolved
+    # NVIDIA's native factory records the active CUDA index; KLX preserves an
+    # unspecified index. Resolve it at call time so device switches are honored.
+    if (
+        device_.vendor_name == "nvidia"
+        and device.type == "cuda"
+        and device.index is None
+    ):
+        device = torch.device("cuda", torch_device_fn.current_device())
     wrapper = _make_wrapper_subclass(
         _ZeroMetadata,
         size,
