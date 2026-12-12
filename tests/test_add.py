@@ -387,6 +387,15 @@ def test_add_backward_fused_kernel_count(dtype):
     out = flag_gems.add(inp, other, alpha=0.5)
     grad = torch.randn_like(out)
 
+    if flag_gems.vendor_name == "kunlunxin":
+        # Some XMLIR wheels advertise CUDA in Kineto but emit no device
+        # timing. Calibrate using an unrelated eager device operation first.
+        with profile(activities=[activity]) as control:
+            torch.sin(grad)
+            flag_gems.runtime.torch_device_fn.synchronize()
+        if not any(event.device_time_total > 0 for event in control.key_averages()):
+            pytest.skip("Kineto returned no device timing for the P800 control kernel")
+
     with profile(activities=[activity]) as prof:
         torch.autograd.grad(out, (inp, other), grad)
         flag_gems.runtime.torch_device_fn.synchronize()
