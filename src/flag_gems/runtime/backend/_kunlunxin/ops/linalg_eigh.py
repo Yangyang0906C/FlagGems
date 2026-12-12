@@ -159,8 +159,13 @@ def _eigh_2x2_kernel(A, W, V, UPLO_L: tl.constexpr, VEC: tl.constexpr):
 
 @triton.jit
 def _eigh_init_kernel(
-    A, WORK, V, N: tl.constexpr, BN: tl.constexpr,
-    UPLO_L: tl.constexpr, CV: tl.constexpr,
+    A,
+    WORK,
+    V,
+    N: tl.constexpr,
+    BN: tl.constexpr,
+    UPLO_L: tl.constexpr,
+    CV: tl.constexpr,
 ):
     """Mirror the selected triangle of ``A`` into a full matrix; set V = I."""
     pid = tl.program_id(0)
@@ -184,8 +189,16 @@ def _eigh_init_kernel(
 
 @triton.jit
 def _eigh_col_kernel(
-    WORK, V, CS, P, Q, off, N: tl.constexpr, BN: tl.constexpr,
-    HALF: tl.constexpr, CV: tl.constexpr,
+    WORK,
+    V,
+    CS,
+    P,
+    Q,
+    off,
+    N: tl.constexpr,
+    BN: tl.constexpr,
+    HALF: tl.constexpr,
+    CV: tl.constexpr,
 ):
     """Compute one pair's rotation and rotate columns p, q.
 
@@ -234,7 +247,14 @@ def _eigh_col_kernel(
 
 @triton.jit
 def _eigh_row_kernel(
-    WORK, CS, P, Q, off, N: tl.constexpr, BN: tl.constexpr, HALF: tl.constexpr,
+    WORK,
+    CS,
+    P,
+    Q,
+    off,
+    N: tl.constexpr,
+    BN: tl.constexpr,
+    HALF: tl.constexpr,
 ):
     """Apply the stored rotation to rows p, q (completes ``J^T A J``)."""
     pid = tl.program_id(0)
@@ -256,7 +276,11 @@ def _eigh_row_kernel(
 
 @triton.jit
 def _eigh_rank_kernel(
-    WS, W_OUT, PERM, N: tl.constexpr, BN: tl.constexpr,
+    WS,
+    W_OUT,
+    PERM,
+    N: tl.constexpr,
+    BN: tl.constexpr,
 ):
     """Stable ascending rank of each eigenvalue; scatter values and indices.
 
@@ -291,7 +315,11 @@ def _eigh_gather_kernel(V_IN, PERM, V_OUT, N: tl.constexpr, BN: tl.constexpr):
 
 @triton.jit
 def _eigh_embed_kernel(
-    A_RI, R, N: tl.constexpr, RN: tl.constexpr, BN: tl.constexpr,
+    A_RI,
+    R,
+    N: tl.constexpr,
+    RN: tl.constexpr,
+    BN: tl.constexpr,
     UPLO_L: tl.constexpr,
 ):
     """Real symmetric embedding ``R = [[Re A, -Im A], [Im A, Re A]]``.
@@ -327,7 +355,11 @@ def _eigh_embed_kernel(
 
 @triton.jit
 def _eigh_pick_kernel(
-    V_REAL, V_RI, N: tl.constexpr, RN: tl.constexpr, BN: tl.constexpr,
+    V_REAL,
+    V_RI,
+    N: tl.constexpr,
+    RN: tl.constexpr,
+    BN: tl.constexpr,
 ):
     """Map real-embedding eigenvector ``[x; y]`` to complex ``x + i y``.
 
@@ -380,10 +412,26 @@ def _real_jacobi(Af, n, cv, uplo_l=True):
         total = P.numel()
         for off in range(0, total, cnt):
             _eigh_col_kernel[(B * cnt,)](
-                work, V, CS, P, Q, off, N=n, BN=BN, HALF=cnt, CV=cv,
+                work,
+                V,
+                CS,
+                P,
+                Q,
+                off,
+                N=n,
+                BN=BN,
+                HALF=cnt,
+                CV=cv,
             )
             _eigh_row_kernel[(B * cnt,)](
-                work, CS, P, Q, off, N=n, BN=BN, HALF=cnt,
+                work,
+                CS,
+                P,
+                Q,
+                off,
+                N=n,
+                BN=BN,
+                HALF=cnt,
             )
         WS = torch.diagonal(work, dim1=-2, dim2=-1).contiguous()
         W_OUT = torch.empty_like(WS)
@@ -405,7 +453,12 @@ def _complex_eigh(Af, n, cv, uplo_l=True):
     BN = triton.next_power_of_2(n)
     with torch_device_fn.device(Af.device):
         _eigh_embed_kernel[(B * RN,)](
-            a_ri, R, N=n, RN=RN, BN=BN, UPLO_L=uplo_l,
+            a_ri,
+            R,
+            N=n,
+            RN=RN,
+            BN=BN,
+            UPLO_L=uplo_l,
         )
     W_real, V_real = _real_jacobi(R, RN, cv)
     # The embedding doubles every eigenvalue, so the sorted spectrum is
@@ -483,9 +536,7 @@ class _EighBackward(torch.autograd.Function):
     def backward(ctx, grad_w, grad_v):
         w, v = ctx.saved_tensors
         if not ctx.compute_v:
-            raise NotImplementedError(
-                "linalg_eigh backward requires compute_v=True"
-            )
+            raise NotImplementedError("linalg_eigh backward requires compute_v=True")
         if w.is_complex() or v.is_complex():
             raise NotImplementedError(
                 "linalg_eigh backward for complex input is not implemented"
@@ -519,8 +570,10 @@ def linalg_eigh(A, UPLO="L", compute_v=True):
     if A.ndim < 2 or A.shape[-1] != A.shape[-2]:
         raise ValueError(f"Input matrix must be square, got shape {A.shape}")
 
-    if torch.is_grad_enabled() and A.requires_grad and (
-        A.is_floating_point() or A.is_complex()
+    if (
+        torch.is_grad_enabled()
+        and A.requires_grad
+        and (A.is_floating_point() or A.is_complex())
     ):
         if A.is_complex():
             raise NotImplementedError(
