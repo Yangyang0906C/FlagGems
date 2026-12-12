@@ -576,9 +576,6 @@ def quantized_batch_norm_out(
     # ``out``. The adoption is a CPU-only detail of ``copy_``; on a backend that
     # copies just the integer image the parameters are fixed up explicitly.
     out.copy_(result)
-    if (
-        out.q_scale() != result.q_scale()
-        or out.q_zero_point() != result.q_zero_point()
-    ):
+    if out.q_scale() != result.q_scale() or out.q_zero_point() != result.q_zero_point():
         _adopt_quantized_params(out, result)
     return out
