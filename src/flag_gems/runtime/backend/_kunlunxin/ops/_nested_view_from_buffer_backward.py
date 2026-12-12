@@ -215,9 +215,7 @@ def _plan_python(sizes, strides, offsets, D):
             exp *= int(sizes_l[c][k])
         if not all_contig:
             break
-    identity = all_contig and all(
-        int(offsets_l[c]) == starts[c] for c in range(C)
-    )
+    identity = all_contig and all(int(offsets_l[c]) == starts[c] for c in range(C))
     return starts, numels, total, all_contig, identity
 
 
