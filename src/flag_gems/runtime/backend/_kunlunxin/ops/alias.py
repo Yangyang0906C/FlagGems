@@ -36,12 +36,7 @@ import triton.language as tl
 
 from flag_gems.ops.alias import alias_backward as _generic_alias_backward
 
-from ..utils.tle_copy import (
-    _TL_DTYPE,
-    CORE_NUM,
-    LM_BYTES_PER_CORE,
-    tle_dma_available,
-)
+from ..utils.tle_copy import _TL_DTYPE, CORE_NUM, LM_BYTES_PER_CORE, tle_dma_available
 
 logger = logging.getLogger(__name__)
 
