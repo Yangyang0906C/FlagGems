@@ -23,6 +23,8 @@ from flag_gems.ops.add import _add_backward_impl
 
 from ..utils.pointwise_dynamic import pointwise_dynamic
 
+from flag_gems.utils.arithmetic_contracts import normalize_binary_devices, validate_alpha
+
 logger = logging.getLogger(__name__)
 
 # Replace the previous native-aten routing for
@@ -172,6 +174,8 @@ def add_func_scalar_tensor(x, y, alpha):
 
 def add(A, B, *, alpha=1):
     logger.debug("GEMS_KUNLUNXIN ADD")
+    validate_alpha(A, B, alpha)
+    A, B = normalize_binary_devices(A, B)
     # Gradient tracking must stay on the autograd path: the fast/pointwise
     # implementations below are plain kernel launches and would otherwise drop
     # the graph (the previous vendor override returned a tensor without a
@@ -367,6 +371,8 @@ def add_backward(grad_output, alpha=1):
 
 def add_(A, B, *, alpha=1):
     logger.debug("GEMS_KUNLUNXIN ADD_")
+    validate_alpha(A, B, alpha, inplace=True)
+    A, B = normalize_binary_devices(A, B, inplace=True)
     if isinstance(A, torch.Tensor) and isinstance(B, torch.Tensor):
         if _try_fast_add(A, B, alpha, A) is not None:
             return A
