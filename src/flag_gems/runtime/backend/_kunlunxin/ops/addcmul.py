@@ -73,14 +73,15 @@ def _sum_to_shape(grad, shape):
     shape = tuple(shape)
     if tuple(grad.shape) == shape:
         return grad
-    if not shape:
-        return grad.sum()
-    while grad.dim() > len(shape):
-        grad = grad.sum(dim=0)
-    dims = [i for i, size in enumerate(shape) if size == 1 and grad.shape[i] != 1]
-    if dims:
-        grad = grad.sum(dim=dims, keepdim=True)
-    return grad
+    # Reduce all broadcast dimensions together so intermediate sums do not
+    # round to bf16/fp16 before the final cast.
+    lead = grad.ndim - len(shape)
+    axes = list(range(lead)) + [
+        lead + i for i, size in enumerate(shape)
+        if size == 1 and grad.shape[lead + i] != 1
+    ]
+    dtype = torch.float32 if grad.dtype in (torch.bfloat16, torch.float16) else grad.dtype
+    return grad.sum(dim=axes, dtype=dtype).reshape(shape).to(grad.dtype)
 
 
 _BACKWARD_OP = None
