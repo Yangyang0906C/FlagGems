@@ -94,4 +94,8 @@ FlagGems 通过对 PyTorch 的后端 ATen 算子进行覆盖重写，实现算�
 
 ## 许可证
 
-本项目采用 [Apache License (version 2.0)](https://github.com/flagos-ai/FlagGems/blob/master/LICENSE) 授权许可。
+本项目采用 [Apache License (version 2.0)](https://github.com/flagos-ai/FlagGems/blob/master/LICENSE
+) 授权许可。
+
+
+[def]: https://flagos-ai.github.io/FlagGems/zh-cn/contribution/overview/
