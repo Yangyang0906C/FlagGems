@@ -130,9 +130,89 @@ def _to_copy_from_bf16_contiguous_kernel(
     tl.store(out + offsets, values.to(out.dtype.element_ty), mask=mask)
 
 
+@triton.jit
+def _cast_full_tile(
+    X, Y, BLOCK: tl.constexpr, BF_SRC: tl.constexpr, BF_DST: tl.constexpr
+):
+    pos = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    v = tl.load(X + pos)
+    if BF_SRC:
+        v = (v.to(tl.uint32) << 16).to(tl.float32, bitcast=True)
+    if BF_DST:
+        if v.dtype == tl.int16:
+            v = v.to(tl.int32)
+        bits = v.to(tl.float32).to(tl.uint32, bitcast=True)
+        word = ((bits + 0x7FFF + ((bits >> 16) & 1)) >> 16).to(tl.uint16)
+        if tl.constexpr(v.dtype.is_floating()):
+            # Rounding must not turn NaN payloads into infinities or zero.
+            word = tl.where((bits & 0x7FFFFFFF) > 0x7F800000, 0x7FC0, word)
+        tl.store(Y + pos, word)
+    else:
+        if v.dtype == tl.int16 and tl.constexpr(Y.dtype.element_ty.is_floating()):
+            v = v.to(tl.int32)
+        if v.dtype == tl.float16 and tl.constexpr(Y.dtype.element_ty.is_int()):
+            v = v.to(tl.float32)
+        if (
+            tl.constexpr(X.dtype.element_ty == tl.int16)
+            and Y.dtype.element_ty == tl.float16
+        ):
+            v = v.to(tl.float32)
+        elif tl.constexpr(v.dtype.is_int()) and Y.dtype.element_ty == tl.float16:
+            # Keep the intermediate in fp32 on XPU. Above 65536 (or below
+            # -65536) every integer already overflows binary16.
+            v = tl.maximum(-65536.0, tl.minimum(v.to(tl.float32), 65536.0))
+        # P800 maps NaNs to zero for these signed conversions. The direct
+        # vector cast saturates instead, unlike the reference cast kernel.
+        if tl.constexpr(v.dtype.is_floating()):
+            if Y.dtype.element_ty == tl.int32 or (
+                not BF_SRC
+                and (Y.dtype.element_ty == tl.int8 or Y.dtype.element_ty == tl.int16)
+            ):
+                v = tl.where(v != v, 0.0, v)
+        tl.store(Y + pos, v.to(Y.dtype.element_ty))
+
+
+_CAST_INTS = (torch.int8, torch.int16, torch.int32, torch.int64)
+_CAST_FLOATS = (torch.float16, torch.bfloat16, torch.float32)
+
+
 def _to_copy_contiguous(inp, out, target_dtype):
     n_elements = inp.numel()
     if n_elements == 0:
+        return out
+    # Aligned, contiguous casts use block DMA with no per-lane mask.
+    # Keep the existing paths for unsupported conversions and partial tiles.
+    src_dtype = inp.dtype
+    if (
+        n_elements < 2**31
+        and n_elements % 1024 == 0
+        and src_dtype != target_dtype
+        and (
+            (src_dtype in _CAST_INTS and target_dtype in _CAST_INTS + _CAST_FLOATS)
+            or (
+                src_dtype in _CAST_FLOATS
+                and target_dtype in _CAST_INTS + (torch.bfloat16, torch.uint8)
+            )
+        )
+    ):
+        wide = torch.int64 in (src_dtype, target_dtype)
+        block = 32768 if wide else 65536
+        if n_elements % block:
+            block = 1024
+        bf_src = src_dtype == torch.bfloat16
+        bf_dst = target_dtype == torch.bfloat16
+        with torch_device_fn.device(inp.device):
+            _cast_full_tile[(n_elements // block,)](
+                inp.view(torch.uint16) if bf_src else inp,
+                out.view(torch.uint16) if bf_dst else out,
+                block,
+                bf_src,
+                bf_dst,
+                num_warps=8,
+                isCloseMemoryAsync=False,
+                unroll_num=8 if wide else 16,
+                buffer_size_limit=4096 if wide else 8192,
+            )
         return out
     # float -> non-bf16 float contiguous casts (which dominate the
     # float_power / up-convert chains) go through the tuned pointwise_dynamic
@@ -264,8 +344,12 @@ def _allocate_preserve_format(x: torch.Tensor, empty_kwargs: dict) -> torch.Tens
     """Recreate tensor storage while honoring preserve_format semantics."""
     if torch.ops.aten.is_non_overlapping_and_dense(x):
         return torch.empty_strided(x.size(), x.stride(), **empty_kwargs)
-    # Fall back to PyTorch's best-effort layout suggestion when stride replication is unsafe.
-    return torch.empty_like(x, memory_format=torch.preserve_format, **empty_kwargs)
+    # A strided slice can have gaps. Compact it in its original dimension
+    # order, since empty_like on XPU can lose that order for a stepped view.
+    from torch._prims_common import compute_elementwise_output_strides
+
+    strides = compute_elementwise_output_strides(x)
+    return torch.empty_strided(x.size(), strides, **empty_kwargs)
 
 
 # func: _to_copy(Tensor self, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None,
